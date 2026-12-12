@@ -11,6 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Descomprimir proyecto
+        run: unzip -o DanfilezExplorer.zip -x ".github/*"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

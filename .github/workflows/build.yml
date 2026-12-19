@@ -1,77 +1,33 @@
-name: Build Android APK
+name: Build APK
 
 on:
-  workflow_dispatch:   # se ejecuta a mano desde la pestaña Actions
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
-    name: Compilar APK
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
     steps:
-      - name: Liberar espacio
-        uses: jlumbroso/free-disk-space@main
+      - uses: actions/checkout@v4
+
+      - name: Descomprimir proyecto
+        run: unzip -o DanfilezExplorer.zip -x ".github/*"
+
+      - uses: actions/setup-java@v4
         with:
-          tool-cache: true
-          android: false
-          dotnet: true
-          haskell: true
-          large-packages: false
-          swap-storage: true
+          distribution: temurin
+          java-version: '17'
 
-      - name: Descargar el proyecto
-        uses: actions/checkout@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          lfs: true
-          submodules: recursive
+          gradle-version: '8.9'
 
-      # Lee la versión de Unity que pide el proyecto
-      - name: Leer versión de Unity
-        run: |
-          LINE=$(grep m_EditorVersionWithRevision ProjectSettings/ProjectVersion.txt)
-          VERSION=$(echo "$LINE" | sed -E 's/.*: ([0-9a-zA-Z.]+) \(([0-9a-f]+)\).*/\1/')
-          CHANGESET=$(echo "$LINE" | sed -E 's/.*: ([0-9a-zA-Z.]+) \(([0-9a-f]+)\).*/\2/')
-          echo "UNITY_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "UNITY_CHANGESET=$CHANGESET" >> "$GITHUB_ENV"
-          echo "Versión: $VERSION  Changeset: $CHANGESET"
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
 
-      # Instala el Unity CLI oficial y con él el Editor + módulo de Android
-      - name: Instalar Unity CLI
-        run: |
-          curl -fsSL https://unity.com/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-          command -v unity
-          unity --version || true
-
-      - name: Instalar Unity Editor (Android)
-        run: |
-          unity install "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" -m android --cm --yes --accept-eula
-          ls "$HOME/Unity/Hub/Editor/$UNITY_VERSION/Editor" | head
-
-      # Activa la licencia gratuita (Personal) con tu correo y contraseña
-      - name: Activar licencia
-        env:
-          UNITY_USERNAME: ${{ secrets.UNITY_USERNAME }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_2FA_KEY: ${{ secrets.UNITY_2FA_KEY }}
-          UNITY_EDITOR_PATH: /home/runner/Unity/Hub/Editor/${{ env.UNITY_VERSION }}/Editor/Unity
-        run: |
-          npm install -g @rage-against-the-pixel/unity-cli
-          unity-cli activate-license --license personal --verbose
-
-      # Compila usando Assets/Editor/CIBuild.cs
-      - name: Compilar APK
-        run: |
-          "$HOME/Unity/Hub/Editor/$UNITY_VERSION/Editor/Unity" \
-            -quit -batchmode -nographics \
-            -projectPath "$GITHUB_WORKSPACE" \
-            -buildTarget Android \
-            -executeMethod CIBuild.BuildAndroid \
-            -logFile -
-
-      - name: Subir el APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MvL-Touch-APK
-          path: Builds/Android
+          name: DanfilezExplorer-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
